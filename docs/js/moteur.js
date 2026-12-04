@@ -80,36 +80,36 @@
   // etapes : [jours avant la date de rendu, titre, conseils]
   // duree : durée totale proposée par défaut (minutes), modifiable par l'enfant
   const DEVOIRS = {
-    exercice: { nom: "Exercice", duree: 20, aide: "Une séance, 2 jours avant le rendu.", etapes: [
+    exercice: { nom: "Exercice", duree: 20, dureeE: 10, aide: "Une séance, 2 jours avant le rendu.", etapes: [
       [2, "Faire l'exercice", ["Relis la consigne et souligne ce qu'on te demande.", "Fais le travail (au brouillon si besoin).", "Vérifie, puis range-le dans ton sac."]],
     ] },
-    lecture: { nom: "Lecture", duree: 20, aide: "Lire un peu chaque jour plutôt que tout la veille.", etapes: [
+    lecture: { nom: "Lecture", duree: 20, dureeE: 20, aide: "Lire un peu chaque jour plutôt que tout la veille.", etapes: [
       [3, "Lire (début)", ["Installe-toi au calme.", "Lis la première partie.", "Note en une phrase ce qui s'est passé."]],
       [1, "Lire (fin)", ["Relis ta phrase de la dernière fois.", "Lis la suite.", "Note les mots ou passages que tu n'as pas compris."]],
     ] },
-    memorisation: { nom: "Leçon à apprendre", duree: 45, aide: "3 séances : comprendre, apprendre, réciter.", etapes: [
+    memorisation: { nom: "Leçon à apprendre", duree: 45, dureeE: 30, aide: "3 séances : comprendre, apprendre, réciter.", etapes: [
       [3, "Lire et comprendre la leçon", ["Lis la leçon en entier.", "Surligne ce qu'il faut savoir par cœur.", "Cherche le sens des mots que tu ne connais pas."]],
       [2, "Apprendre sans regarder", ["Apprends un paragraphe à la fois.", "Cache-le et redis-le avec tes mots.", "Passe au suivant seulement quand c'est su."]],
       [1, "Réciter", ["Récite toute la leçon sans regarder.", "Revois seulement ce que tu as oublié."]],
     ] },
-    poesie: { nom: "Poésie ou récitation", duree: 60, aide: "Un morceau par jour, puis tout réciter.", etapes: [
+    poesie: { nom: "Poésie ou récitation", duree: 60, dureeE: 50, aide: "Un morceau par jour, puis tout réciter.", etapes: [
       [5, "Apprendre le début", ["Lis le texte en entier à voix haute et cherche son sens.", "Apprends les premiers vers (ou la 1re strophe) en les répétant."]],
       [4, "Apprendre la suite", ["Récite le début sans regarder.", "Apprends le morceau suivant."]],
       [3, "Apprendre la fin", ["Récite tout ce que tu sais déjà.", "Apprends la fin."]],
       [2, "Tout réciter sans regarder", ["Récite le texte entier, caché.", "Revois seulement les vers oubliés."]],
       [1, "Réciter la veille", ["Récite une fois à quelqu'un.", "Dors bien : le sommeil fixe la mémoire."]],
     ] },
-    redaction: { nom: "Rédaction", duree: 90, aide: "4 séances : idées, brouillon, recopier, relire.", etapes: [
+    redaction: { nom: "Rédaction", duree: 90, dureeE: 40, cycles: "pc", aide: "4 séances : idées, brouillon, recopier, relire.", etapes: [
       [7, "Trouver des idées", ["Relis le sujet et souligne les mots importants.", "Note toutes tes idées en vrac, sans trier.", "Garde les 3 ou 4 meilleures."]],
       [5, "Faire le plan et le brouillon", ["Range tes idées : introduction, développement, conclusion.", "Écris ton brouillon sans chercher la perfection."]],
       [3, "Améliorer et recopier", ["Relis ton brouillon à voix haute.", "Corrige les phrases qui sonnent mal.", "Recopie au propre."]],
       [1, "Relire l'orthographe", ["Relis une phrase à la fois : accords, conjugaisons, ponctuation.", "Vérifie la présentation."]],
     ] },
-    revision: { nom: "Révision", duree: 40, aide: "Deux séances espacées : relire, puis se tester.", etapes: [
+    revision: { nom: "Révision", duree: 40, dureeE: 20, aide: "Deux séances espacées : relire, puis se tester.", etapes: [
       [3, "Relire et faire une fiche", ["Relis le cours.", "Fais une fiche courte avec l'essentiel."]],
       [1, "Se tester", ["Cache la fiche et récite.", "Vérifie et revois ce qui manquait."]],
     ] },
-    recherche: { nom: "Recherche, exposé ou projet", duree: 150, aide: "6 séances, étalées sur 2 semaines si possible.", etapes: [
+    recherche: { nom: "Recherche, exposé ou projet", duree: 150, dureeE: 60, aide: "6 séances, étalées sur 2 semaines si possible.", etapes: [
       [14, "Chercher les informations", ["Note le sujet et ce que le prof attend.", "Cherche dans 2 ou 3 sources sérieuses (manuel, livres, sites fiables).", "Note l'essentiel avec tes mots, et d'où ça vient."]],
       [11, "Trier et faire le plan", ["Relis tes notes et garde l'essentiel.", "Fais un plan en 2 ou 3 parties."]],
       [8, "Rédiger", ["Écris chaque partie avec tes mots.", "Prépare une phrase pour commencer et une pour finir."]],
@@ -117,10 +117,35 @@
       [3, "S'entraîner", ["Présente à voix haute et chronomètre-toi.", "Repère les passages où tu hésites et retravaille-les."]],
       [1, "Dernière vérification", ["Relis ou répète une dernière fois.", "Prépare ton matériel pour demain."]],
     ] },
-    autre: { nom: "Autre", duree: 20, aide: "Une séance, 2 jours avant le rendu.", etapes: [
+    dictee: { nom: "Mots de dictée", duree: 40, dureeE: 40, cycles: "ep", aide: "Un peu chaque jour : lire, écrire, se tester.", etapes: [
+      [4, "Lire et observer les mots", ["Lis chaque mot à voix haute.", "Entoure les lettres difficiles.", "Épelle chaque mot les yeux fermés."]],
+      [3, "Écrire les mots", ["Cache un mot, écris-le, puis vérifie avec le modèle.", "Recommence ceux qui sont faux."]],
+      [2, "Petite dictée", ["Demande à quelqu'un de te dicter les mots.", "Corrige avec le modèle et recopie 3 fois les mots ratés."]],
+      [1, "Dernière dictée", ["Fais une dernière dictée des mots.", "Revois seulement ceux qui sont encore difficiles."]],
+    ] },
+    tables: { nom: "Tables de multiplication", duree: 40, dureeE: 40, cycles: "ep", aide: "Quelques minutes chaque jour : c'est le secret.", etapes: [
+      [4, "Lire et réciter la table", ["Lis la table à voix haute 2 fois.", "Récite-la dans l'ordre en cachant les résultats."]],
+      [3, "La table dans le désordre", ["Demande à quelqu'un de te poser les calculs dans le désordre.", "Note les calculs difficiles."]],
+      [2, "Les calculs difficiles", ["Revois les calculs que tu as notés.", "Trouve une astuce pour t'en souvenir."]],
+      [1, "Le grand défi", ["Récite toute la table dans le désordre.", "Bravo, tu la connais !"]],
+    ] },
+    autre: { nom: "Autre", duree: 20, dureeE: 10, aide: "Une séance, 2 jours avant le rendu.", etapes: [
       [2, "Faire le travail", ["Relis la consigne.", "Fais le travail.", "Vérifie et range-le dans ton sac."]],
     ] },
   };
+  // Durée proposée par défaut selon la classe (plus courte en CE)
+  function dureeDevoir(etat, genre) {
+    const m = DEVOIRS[genre] || DEVOIRS.exercice;
+    return O.cycle(etat.profil && etat.profil.classe) === "e" ? (m.dureeE || m.duree) : m.duree;
+  }
+  // Types de devoirs proposés pour la classe
+  function devoirsPour(etat) {
+    const c = O.cycle(etat.profil && etat.profil.classe);
+    const liste = Object.keys(DEVOIRS).filter((k) => (DEVOIRS[k].cycles || "epc").includes(c));
+    if (c === "c") return liste;
+    const enPremier = ["memorisation", "dictee", "tables", "poesie", "lecture", "exercice"];
+    return [...enPremier.filter((k) => liste.includes(k)), ...liste.filter((k) => !enPremier.includes(k))];
+  }
   // Anciens noms (première version de l'application)
   const ANCIENS_GENRES = { petit: "exercice", lecon: "memorisation", expose: "recherche" };
   const DUREES_POSSIBLES = [10, 15, 20, 30, 45, 60, 90, 120, 150, 180];
@@ -220,7 +245,7 @@
     etat.seances = etat.seances.filter((s) => !(s.devoirId === d.id && s.statut === "prevue"));
     if (d.fait) return [];
     const modele = DEVOIRS[d.genre] || DEVOIRS.exercice;
-    const total = d.duree || modele.duree;
+    const total = d.duree || dureeDevoir(etat, d.genre);
     const maxSeance = (etat.reglages && etat.reglages.dureeMaxSeance) || 30;
     // Étapes du modèle ; un travail d'une seule étape trop long est coupé en parties.
     let etapes = modele.etapes.map((e) => e.slice());
@@ -489,7 +514,7 @@
     const lundi = O.ajouterJours(auj, ((1 - j + 7) % 7) || 7), mardi = O.ajouterJours(lundi, 1);
     const devoirs = etat.devoirs.filter((d) => !d.fait && dans(d.pour)).sort((a, b) => (a.pour < b.pour ? -1 : 1));
     const evals = etat.evaluations.filter((e) => dans(e.date)).sort((a, b) => (a.date < b.date ? -1 : 1));
-    const dureeDe = (d) => d.duree || (DEVOIRS[d.genre] || DEVOIRS.exercice).duree;
+    const dureeDe = (d) => d.duree || dureeDevoir(etat, d.genre);
     let minutes = 0, capaciteTotale = 0;
     for (let i = 0; i < n; i++) { const d = O.ajouterJours(auj, i); minutes += charge(etat, d); capaciteTotale += capacite(etat, d); }
     return {
@@ -625,7 +650,7 @@
   }
 
   global.Moteur = {
-    METHODES, DEVOIRS, ANCIENS_GENRES, DUREES_POSSIBLES, planifier, planifierDevoir, repondre, ressenti, nettoyer, plan, trouverJour,
+    METHODES, DEVOIRS, ANCIENS_GENRES, dureeDevoir, devoirsPour, DUREES_POSSIBLES, planifier, planifierDevoir, repondre, ressenti, nettoyer, plan, trouverJour,
     cible, methode, semaine, capacite, charge, avancement, conseilsDeplacement, deplacer, reordonner,
     EPREUVES_BREVET, planifierEpreuve, enregistrerExamen, suiviExamen,
     rituelAFaire, replanifierTout, resumeSemaine, analyserSemaine, dernierVendredi,

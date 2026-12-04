@@ -45,8 +45,11 @@
 
   // Construit le texte à coller dans Claude.
   function construire(mode, infos) {
-    const classe = /^(CM1|CM2|6e|5e|4e|3e)$/.test(infos.classe || "") ? infos.classe : "collège";
-    let t = REGLES.replace("{CLASSE}", classe) + "\n\n" + MISSIONS[mode] + "\n\n";
+    const classe = /^(CE1|CE2|CM1|CM2|6e|5e|4e|3e)$/.test(infos.classe || "") ? infos.classe : "collège";
+    let t = REGLES.replace("{CLASSE}", classe) + "\n\n";
+    if (/^CE/.test(classe)) t += "8. Il a environ 8 ou 9 ans : utilise des mots d'enfant, des phrases très courtes (une idée par phrase), des exemples concrets (bonbons, jouets, animaux). Réponses de moins de 100 mots.\n\n";
+    else if (/^CM/.test(classe)) t += "8. Il a environ 9 à 11 ans : des mots très simples, des phrases courtes et des exemples concrets.\n\n";
+    t += MISSIONS[mode] + "\n\n";
     t += `Matière : ${infos.matiere || ""}\nChapitre : ${infos.chapitre || ""}\n\n`;
     if (infos.coursTexte) t += `Son cours (recopié) :\n"""\n${infos.coursTexte}\n"""\n\n`;
     if (infos.nbPhotos) t += `J'ai joint ${infos.nbPhotos} photo${infos.nbPhotos > 1 ? "s" : ""} de son cours à ce message.\n\n`;

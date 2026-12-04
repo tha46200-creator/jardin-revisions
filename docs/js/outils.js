@@ -48,5 +48,8 @@
 
   function pluriel(n, mot, motPluriel) { return `${n} ${n > 1 ? (motPluriel || mot + "s") : mot}`; }
 
-  global.Outils = { versTexte, versDate, aujourdhui, ajouterJours, ecart, dateLongue, dateCourte, jourMois, quand, id, esc, pluriel, JOURS };
+  // Cycle scolaire : "e" = CE1-CE2, "p" = CM1-CM2, "c" = collège
+  function cycle(classe) { return /^CE/.test(classe || "") ? "e" : /^CM/.test(classe || "") ? "p" : "c"; }
+
+  global.Outils = { versTexte, versDate, aujourdhui, ajouterJours, ecart, dateLongue, dateCourte, jourMois, quand, id, esc, pluriel, cycle, JOURS };
 })(typeof window !== "undefined" ? window : globalThis);

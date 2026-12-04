@@ -8,6 +8,7 @@
   let aCelebrer = null;          // { options du dessin, message } affichés au retour sur l'accueil
   let invitationInstall = null;  // Android : proposition d'installation
   let parentOuvert = false;      // espace parent déverrouillé (jusqu'à ce qu'on le quitte)
+  let choixFait = false;         // plusieurs enfants : « Qui es-tu ? » a été répondu depuis l'ouverture
 
   // ---------- Icônes ----------
   const I = {
@@ -24,6 +25,7 @@
   // ---------- Démarrage ----------
   async function demarrer() {
     const ok = await S.demarrer();
+    await S.retirerProfilsVides();
     etat = (await S.lireEtat()) || null;
     if (etat) { completer(etat); M.nettoyer(etat); await sauver(); }
     if (!ok) toast("Attention : ce navigateur ne permet pas de garder les données (mode privé ?). Rien ne sera conservé à la fermeture.", 8000);
@@ -87,6 +89,9 @@
     if (minuteur) { clearInterval(minuteur); minuteur = null; }
     window.Photos.liberer();
     window.scrollTo(0, 0);
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    const nommes = S.listeProfils().filter((p) => p.prenom);
+    if ((!choixFait && nommes.length > 1) || route().morceaux[0] === "enfants") { barre.hidden = true; return ecranQuiEstCe(); }
     if (!etat || !etat.prenom) { barre.hidden = true; return ecranBienvenue(); }
     if (route().morceaux[0] !== "parent") parentOuvert = false; // on referme l'espace parent dès qu'on le quitte
     barre.hidden = false;
@@ -120,8 +125,35 @@
   function entete(titre, sous, retour) {
     return `<header class="entete">
       ${retour ? `<button class="retour" data-action="retour" aria-label="Retour">${I.retour}</button>` : `<img class="logo" src="icons/sablier.svg" alt="">`}
-      <h1>${sous ? `<span class="sous">${sous}</span>` : ""}${titre}</h1>
+      <h1>${sous ? `<span class="sous">${sous}</span>` : ""}${titre}</h1>${boutonEcouter()}
     </header>`;
+  }
+
+  // ---------- Écouter : lecture à voix haute (voix de l'appareil, sans Internet, rien n'est envoyé) ----------
+  const peutParler = () => "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  function boutonEcouter() {
+    if (!etat || !etat.reglages || !etat.reglages.ecouter || !peutParler()) return "";
+    return `<button class="btn-ecouter" data-action="ecouter" aria-label="Écouter la page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg><span>Écouter</span></button>`;
+  }
+  function texteALire() {
+    const morceaux = [];
+    app.querySelectorAll("h1, h2, h3, p, li, label > span, .pi, .bandeau .t, .ligne .t").forEach((el) => {
+      if (el.closest("[hidden], details:not([open]), .modale, .btn-ecouter, nav")) return;
+      if (morceaux.some((m) => m.el.contains(el))) return; // déjà lu avec son parent
+      const t = el.innerText.replace(/\s*\n+\s*/g, ". ").replace(/\s+/g, " ").replace(/([.!?:])\./g, "$1").trim();
+      if (t) morceaux.push({ el, t });
+    });
+    return morceaux.map((m) => m.t.replace(/[.!?:]?$/, (x) => x || ".")).join(" ").slice(0, 1500);
+  }
+  function ecouter(bouton) {
+    const sy = window.speechSynthesis;
+    if (sy.speaking) { sy.cancel(); return; }
+    const u = new SpeechSynthesisUtterance(texteALire());
+    u.lang = "fr-FR"; u.rate = 0.92;
+    const voix = sy.getVoices().find((v) => /^fr(-|_)FR/i.test(v.lang)) || sy.getVoices().find((v) => /^fr/i.test(v.lang));
+    if (voix) u.voice = voix;
+    if (bouton) { bouton.classList.add("parle"); u.onend = u.onerror = () => bouton.classList.remove("parle"); }
+    sy.speak(u);
   }
 
   // Actions communes à tous les écrans
@@ -130,6 +162,7 @@
     if (!b) return;
     const a = b.dataset.action;
     if (a === "retour") { if (history.length > 1) history.back(); else aller("#/"); }
+    if (a === "ecouter") ecouter(b);
     if (a === "devoir-fait") {
       const d = etat.devoirs.find((x) => x.id === b.dataset.id);
       if (d) {
@@ -150,29 +183,59 @@
     if (a === "voir-photo") ouvrirPhoto(b.dataset.id);
   });
 
+  // ---------- Qui es-tu ? (plusieurs enfants sur le même appareil) ----------
+  function ecranQuiEstCe() {
+    const liste = S.listeProfils().filter((p) => p.prenom);
+    app.innerHTML = `<div class="bienvenue"><div class="boite">
+      <img class="logo" src="icons/sablier.svg" alt="">
+      <h1>Qui es-tu ?</h1>
+      <div class="qui-liste">${liste.map((p) => `<button class="qui" data-p="${p.id}"><span class="qui-initiale">${esc(p.prenom.charAt(0).toUpperCase())}</span><b>${esc(p.prenom)}</b>${p.classe ? `<span class="aide">${esc(p.classe)}</span>` : ""}</button>`).join("")}</div>
+      <p class="aide" style="text-align:center;margin-top:14px">Chacun a son parcours, ses devoirs et ses points.</p></div></div>`;
+    app.querySelector(".qui-liste").addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) ouvrirProfil(b.dataset.p); });
+  }
+  async function ouvrirProfil(id) {
+    etat = await S.choisirProfil(id);
+    if (etat) { completer(etat); M.nettoyer(etat); await sauver(); }
+    choixFait = true; parentOuvert = false; aCelebrer = null;
+    history.replaceState(null, "", "#/");
+    afficher();
+  }
+
   // ---------- Bienvenue ----------
   function ecranBienvenue() {
+    const autres = S.listeProfils().filter((p) => p.prenom && p.id !== S.profilActif());
+    const TH = window.Parcours.THEMES;
     app.innerHTML = `
       <div class="bienvenue"><div class="boite">
         <img class="logo" src="icons/sablier.svg" alt="">
-        <h1>Bienvenue dans ton jardin</h1>
+        <h1>Bienvenue !</h1>
         <p class="intro">Note tes évaluations et tes devoirs : l'application t'aide à les répartir, un petit morceau à la fois.</p>
         <ul class="regles carte carte-pad">
           <li>${I.feuille}<span><b>J'ai compris</b> : tu avances d'un pas sur ton parcours, jusqu'au trophée.</span></li>
           <li>${I.goutte}<span><b>Pas encore, mais j'ai essayé</b> : +1 d'énergie. À 10, tu fais un bond de 5 pas.</span></li>
-          <li>${I.replacer}<span><b>Pas fait</b> : rien ne pousse, la séance est replacée un autre jour.</span></li>
+          <li>${I.replacer}<span><b>Pas fait</b> : tu n'avances pas, et la séance est replacée un autre jour.</span></li>
         </ul>
         <form id="f-prenom">
           <label class="champ"><span>Comment tu t'appelles ?</span>
             <input type="text" name="prenom" maxlength="24" autocomplete="off" placeholder="Ton prénom" required></label>
           <div class="champ"><span>Tu es en quelle classe ?</span><div class="puces niveaux" id="classes">
             ${S.CLASSES.map((c) => `<button type="button" class="puce sans-point" data-c="${c}">${c}</button>`).join("")}</div></div>
+          <div class="champ"><span>Choisis ta carte</span><div class="choix-theme" id="themes">
+            ${Object.entries(TH).map(([k, t], i) => `<button type="button" class="theme ${i === 0 ? "actif" : ""}" data-t="${k}"><img src="${t.vignette}" alt=""><b>${t.nom}</b></button>`).join("")}</div></div>
           <p class="aide" id="err-bienvenue" style="color:var(--danger);margin-bottom:8px" hidden></p>
-          <button class="btn btn-vert btn-plein">Créer mon jardin</button>
+          <button class="btn btn-vert btn-plein">C'est parti !</button>
+          ${autres.length ? `<button type="button" class="btn btn-clair btn-plein" id="annuler-profil" style="margin-top:8px">Annuler</button>` : ""}
         </form>
         <p class="aide" style="text-align:center;margin-top:14px">Tout reste sur cet appareil. Rien n'est envoyé sur Internet.</p>
       </div></div>`;
-    let classe = null;
+    let classe = null, theme = Object.keys(TH)[0];
+    app.querySelector("#themes").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-t]"); if (!b) return;
+      theme = b.dataset.t;
+      app.querySelectorAll("#themes .theme").forEach((x) => x.classList.toggle("actif", x === b));
+    });
+    const ann = app.querySelector("#annuler-profil");
+    if (ann) ann.onclick = async () => { await S.supprimerProfil(S.profilActif()); await ouvrirProfil(autres[0].id); };
     app.querySelector("#classes").addEventListener("click", (e) => {
       const b = e.target.closest("[data-c]"); if (!b) return;
       classe = b.dataset.c;
@@ -189,6 +252,10 @@
       etat.prenom = prenom;
       etat.profil = { classe };
       S.adapterMatieres(etat);
+      S.reglagesDeDepart(etat);
+      etat.recompenses = Pts.catalogueDefaut(classe);
+      etat.parcours = { coffres: 0, trophees: 0, objectif: null, theme };
+      choixFait = true;
       await sauver();
       aller("#/");
       afficher();
@@ -232,7 +299,7 @@
       (etat.reglages.derniereSauvegarde ? O.ecart(etat.reglages.derniereSauvegarde, auj) >= 7 : O.ecart(etat.creeLe, auj) >= 7);
 
     let html = entete(`L'aventure de <em>${esc(etat.prenom)}</em>`, O.dateLongue(auj))
-      .replace("</h1>", `</h1><a class="pastille-points" href="#/progres?vue=recompenses" aria-label="Mes points">${Pts.disponible(etat)} pt${Pts.disponible(etat) > 1 ? "s" : ""}</a>`);
+      .replace("</h1>", `</h1>${S.listeProfils().filter((p) => p.prenom).length > 1 ? `<a class="changer-enfant" href="#/enfants" aria-label="Changer d'enfant" title="Changer d'enfant"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4L3 8l4 4"/><path d="M3 8h13"/><path d="M17 20l4-4-4-4"/><path d="M21 16H8"/></svg></a>` : ""}<a class="pastille-points" href="#/progres?vue=recompenses" aria-label="Mes points">${Pts.disponible(etat)} pt${Pts.disponible(etat) > 1 ? "s" : ""}</a>`);
     const evParcours = window.Parcours.verifier(etat, auj);
     const pos = window.Parcours.position(etat);
     const objectif = etat.parcours.objectif && etat.recompenses.find((x) => x.id === etat.parcours.objectif && x.active);
@@ -321,7 +388,7 @@
     window.Parcours.dessiner(app.querySelector("#parcours"), etat, { depuis: etat.parcours.vu });
     if (etat.parcours.vu !== pos.pas) { etat.parcours.vu = pos.pas; sauver(); }
     const troph = evParcours.find((x) => x.type === "trophee"), nbCoffres = evParcours.filter((x) => x.type === "coffre").length;
-    if (troph) { sauver(); confettis(); D.informer("Trophée atteint !", troph.recompense ? `Bravo ! Ta récompense « ${troph.recompense} » est demandée : un parent va la valider avec toi. Une nouvelle carte commence.` : "Bravo, tu es arrivée au sommet ! Une nouvelle carte commence. Pense à choisir la récompense de ton prochain trophée."); }
+    if (troph) { sauver(); confettis(); D.informer("Trophée atteint !", troph.recompense ? `Bravo ! Ta récompense « ${troph.recompense} » est demandée : un parent va la valider avec toi. Une nouvelle carte commence.` : "Bravo, tu as atteint l'arrivée ! Une nouvelle carte commence. Pense à choisir la récompense de ton prochain trophée."); }
     else if (nbCoffres) { sauver(); confettis(); toast(`Coffre ouvert ! +${2 * nbCoffres} points d'assiduité.` + (cel && cel.message ? " " + cel.message : ""), 6000); cel = null; }
     if (cel && cel.message) toast(cel.message, 6000);
     const bObj = app.querySelector("[data-action=objectif]");
@@ -393,12 +460,12 @@
       html += `<label class="champ"><span>Quoi faire</span><input type="text" name="quoi" maxlength="120" value="${esc(brouillon.quoi)}" placeholder="Ex. : exercice 4 page 52"></label>
         <label class="champ"><span>Pour quand</span><input type="date" name="pour" min="${auj}" value="${brouillon.pour}"></label>
         <div class="champ"><span>C'est quel genre de devoir ?</span><div class="puces niveaux" id="genres">
-          ${Object.entries(M.DEVOIRS).map(([k, g]) => `<button type="button" class="puce sans-point ${brouillon.genre === k ? "actif" : ""}" data-g="${k}">${g.nom}</button>`).join("")}
+          ${M.devoirsPour(etat).map((k) => [k, M.DEVOIRS[k]]).map(([k, g]) => `<button type="button" class="puce sans-point ${brouillon.genre === k ? "actif" : ""}" data-g="${k}">${g.nom}</button>`).join("")}
         </div><p class="aide" id="aide-genre" style="margin-top:6px">${M.DEVOIRS[brouillon.genre].aide}</p>
         <p class="aide" style="margin-top:4px">Un contrôle à préparer ? Choisis plutôt « Évaluation » en haut.</p></div>
         <label class="champ"><span>Combien de temps ça va te prendre, à peu près ?</span>
           <select name="duree" style="width:100%;border:1px solid var(--bord);background:var(--carte);border-radius:var(--rayon-petit);padding:12px;min-height:48px;font-size:1rem">
-            <option value="">Je ne sais pas (environ ${M.DEVOIRS[brouillon.genre].duree} min)</option>
+            <option value="">Je ne sais pas (environ ${M.dureeDevoir(etat, brouillon.genre)} min)</option>
             ${M.DUREES_POSSIBLES.map((m) => `<option value="${m}" ${brouillon.duree === m ? "selected" : ""}>${m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) : "")}</option>`).join("")}
           </select><p class="aide" style="margin-top:6px">Pas grave si tu te trompes : tu apprendras à estimer au fil des semaines.</p></label>
         <div class="champ"><span>Pour toi, ce devoir est…</span><div class="puces niveaux" id="difficulte">
@@ -435,7 +502,7 @@
       gen.querySelectorAll(".puce").forEach((x) => x.classList.toggle("actif", x === b));
       app.querySelector("#aide-genre").textContent = M.DEVOIRS[brouillon.genre].aide;
       const opt = app.querySelector("select[name=duree] option[value='']");
-      if (opt) opt.textContent = `Je ne sais pas (environ ${M.DEVOIRS[brouillon.genre].duree} min)`;
+      if (opt) opt.textContent = `Je ne sais pas (environ ${M.dureeDevoir(etat, brouillon.genre)} min)`;
     });
     const dif = app.querySelector("#difficulte");
     if (dif) dif.addEventListener("click", (e) => {
@@ -564,7 +631,7 @@
     if (!iaDisponible()) return `<div class="bientot-ia">${I.etincelle}<span>Aide de l'IA : un parent peut l'activer dans l'espace parent.</span></div>`;
     const brevet = etat.profil && etat.profil.classe === "3e";
     const b = (mode, libelle, aide) => `<a class="bouton-ia" href="#/ia?mode=${mode}&cible=${ref}"><b>${libelle}</b><span>${aide}</span></a>`;
-    return `<div class="section-titre"><h2>Aide de l'IA</h2><span>${etat.ia.mode === "copier" ? "avec un parent" : "avec Internet"}</span></div><div class="grille-ia">
+    return `<div class="section-titre"><h2>Aide de l'IA</h2><span>${etat.ia.mode === "copier" || S.estPrimaire(etat.profil.classe) ? "avec un parent" : "avec Internet"}</span></div><div class="grille-ia">
       ${b("expliquer", "M'aider à comprendre", "Ton cours expliqué autrement")}
       ${b("fiche", "Fiche à trous", "Une fiche à compléter toi-même")}
       ${brevet ? b("brevet", "Questions type brevet", "S'entraîner sur ce cours") : ""}
@@ -1164,7 +1231,7 @@
   function blobEnDataURL(b) { return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); }
 
   async function ecranIA(params) {
-    if (etat.ia.mode === "copier") return ecranIACopier(params);
+    if (etat.ia.mode === "copier" || S.estPrimaire(etat.profil.classe)) return ecranIACopier(params); // en primaire : toujours avec un parent
     const mode = params.get("mode"), ref = params.get("cible") || "";
     const [genre, id] = ref.split(":");
     const obj = genre === "eval" ? evalDe(id) : etat.devoirs.find((x) => x.id === id);
@@ -1497,6 +1564,7 @@
       if (r.bouton !== "ok") return;
       etat.parent = { pin: await window.Securite.empreinte(f.c1.value), secours: await window.Securite.empreinte(secours.replace("-", "")) };
       await sauver();
+      await S.pourTousLesProfils((e) => { e.parent = etat.parent; }); // un seul code parent pour tous les enfants
       parentOuvert = true;
       toast("Code parent créé.");
       afficher();
@@ -1538,11 +1606,17 @@
     const installee = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const ORDRE_JOURS = [1, 2, 3, 4, 5, 6, 0];
     const CHOIX_MIN = [0, 20, 30, 40, 60, 80, 100, 120];
-    let html = `<header class="entete"><img class="logo" src="icons/sablier.svg" alt=""><h1><span class="sous">réservé aux parents</span>Espace parent</h1>
+    const enfants = S.listeProfils().filter((p) => p.prenom);
+    let html = `<header class="entete"><img class="logo" src="icons/sablier.svg" alt=""><h1><span class="sous">réservé aux parents${enfants.length > 1 ? " · réglages de " + esc(etat.prenom) : ""}</span>Espace parent</h1>
       <button class="btn btn-clair btn-petit" id="verrouiller">Verrouiller</button></header><div class="etroit">`;
     if (!installee) html += `<div class="bandeau bandeau-jaune" style="margin-bottom:16px"><div class="t"><b>Installer l'application</b><br>
       <span class="aide">${ios ? "Dans Safari, touchez le bouton Partager (carré avec une flèche), puis « Sur l'écran d'accueil »." : invitationInstall ? "Ajoutez-la à l'écran d'accueil : elle marchera même sans Internet." : "Dans le menu du navigateur, choisissez « Installer l'application » ou « Ajouter à l'écran d'accueil »."}</span>
       ${invitationInstall ? `<div style="margin-top:8px"><button class="btn btn-vert btn-petit" id="installer">Installer</button></div>` : ""}</div></div>`;
+    html += `<div class="section-titre"><h2>Les enfants</h2><span>${enfants.length}</span></div><div class="carte">
+      ${enfants.map((p) => `<div class="ligne"><span class="qui-initiale petit">${esc(p.prenom.charAt(0).toUpperCase())}</span><div class="t"><h3>${esc(p.prenom)}</h3><p>${esc(p.classe || "")}${p.id === S.profilActif() ? " · réglages affichés ici" : ""}</p></div>
+        ${p.id === S.profilActif() ? "" : `<button class="btn btn-clair btn-petit" data-enfant="${p.id}">Voir ses réglages</button>`}</div>`).join("")}
+      <div class="ligne"><button class="btn btn-vert btn-petit" id="ajout-enfant">+ Ajouter un enfant</button></div></div>
+      <p class="aide" style="margin:6px 2px 0">Chaque enfant a son parcours, ses devoirs, ses points et ses récompenses. Le code parent est le même pour tous.</p>`;
     html += htmlTableauDeBord();
 
     // Récompenses familiales
@@ -1555,12 +1629,16 @@
       <p class="aide" style="margin:6px 2px 0">Une récompense ne doit jamais devenir un moyen de pression : l'affection, le repos et les loisirs essentiels ne dépendent pas des points.</p>`;
 
     // Profil
-    html += `<div class="section-titre"><h2>Profil</h2></div><div class="carte carte-pad">
+    html += `<div class="section-titre"><h2>Profil de ${esc(etat.prenom)}</h2></div><div class="carte carte-pad">
       <label class="champ"><span>Prénom</span><input type="text" id="prenom" maxlength="24" value="${esc(etat.prenom)}"></label>
       <div class="champ"><span>Classe</span><div class="puces niveaux" id="classe">${S.CLASSES.map((c) => `<button class="puce sans-point ${etat.profil.classe === c ? "actif" : ""}" data-c="${c}">${c}</button>`).join("")}</div></div>
       <div class="champ" style="margin-bottom:0"><span>Matières affichées</span><p class="aide" style="margin-bottom:8px">Touchez une matière pour l'afficher ou la masquer.</p>
         <div class="puces" id="matieres">${etat.matieres.map((m) => `<button class="puce ${m.cachee ? "masquee" : "actif"}" data-m="${m.id}" style="--couleur:${m.couleur}">${esc(m.nom)}</button>`).join("")}
-        <button class="puce sans-point" id="ajout-matiere">+ Autre matière</button></div></div></div>`;
+        <button class="puce sans-point" id="ajout-matiere">+ Autre matière</button></div></div>
+      <div class="champ" style="margin:14px 0 0"><span>Carte du parcours</span><div class="choix-theme" id="theme-parcours">
+        ${Object.entries(window.Parcours.THEMES).map(([k, t]) => `<button type="button" class="theme ${window.Parcours.themeDe(etat) === t ? "actif" : ""}" data-t="${k}"><img src="${t.vignette}" alt=""><b>${t.nom}</b></button>`).join("")}</div>
+        <p class="aide" style="margin-top:6px">Changer de carte ne fait perdre aucun pas.</p></div>
+      ${peutParler() ? `<label class="case-texte" style="margin-top:14px"><input type="checkbox" id="ecouter" ${r.ecouter ? "checked" : ""}> Bouton « Écouter » : l'appareil lit la page à voix haute (utile pour les plus jeunes ; rien n'est envoyé sur Internet)</label>` : ""}</div>`;
 
     // Disponibilités
     html += `<div class="section-titre"><h2>Disponibilités et repos</h2></div><div class="carte carte-pad">
@@ -1576,9 +1654,9 @@
 
     // Durées
     html += `<div class="section-titre"><h2>Durée des séances</h2></div><div class="carte carte-pad">
-      <div class="champ"><span>Séance de révision</span><div class="puces niveaux" id="duree-rev">${[15, 20, 25, 30].map((n) => `<button class="puce sans-point ${r.dureeRevision === n ? "actif" : ""}" data-n="${n}">${n} min</button>`).join("")}</div></div>
-      <div class="champ" style="margin-bottom:0"><span>Séance la plus longue pour un devoir</span><div class="puces niveaux" id="duree-max">${[20, 30, 45].map((n) => `<button class="puce sans-point ${r.dureeMaxSeance === n ? "actif" : ""}" data-n="${n}">${n} min</button>`).join("")}</div>
-        <p class="aide" style="margin-top:6px">Un devoir plus long est coupé en plusieurs séances. Entre 10 et 14 ans, des séances courtes avec des pauses marchent mieux.</p></div>
+      <div class="champ"><span>Séance de révision</span><div class="puces niveaux" id="duree-rev">${[10, 15, 20, 25, 30].map((n) => `<button class="puce sans-point ${r.dureeRevision === n ? "actif" : ""}" data-n="${n}">${n} min</button>`).join("")}</div></div>
+      <div class="champ" style="margin-bottom:0"><span>Séance la plus longue pour un devoir</span><div class="puces niveaux" id="duree-max">${[15, 20, 30, 45].map((n) => `<button class="puce sans-point ${r.dureeMaxSeance === n ? "actif" : ""}" data-n="${n}">${n} min</button>`).join("")}</div>
+        <p class="aide" style="margin-top:6px">Un devoir plus long est coupé en plusieurs séances. Des séances courtes avec des pauses marchent mieux : 10 à 15 minutes vers 8-9 ans, 20 à 30 minutes au collège.</p></div>
       <div class="champ" style="margin:14px 0 0"><span>Durée des pauses</span><div class="puces niveaux" id="duree-pause">${[3, 5, 10].map((n) => `<button class="puce sans-point ${r.dureePause === n ? "actif" : ""}" data-n="${n}">${n} min</button>`).join("")}</div></div></div>`;
 
     // Agenda
@@ -1615,14 +1693,32 @@
       Aucune donnée n'est collectée. L'application ne se connecte à aucun serveur : le prénom, les devoirs, les cours et les photos restent sur cet appareil. Le code parent protège les réglages au quotidien ; ce n'est pas un coffre-fort.
       En mode copier-coller, l'application n'envoie rien : c'est vous qui collez la demande dans votre propre Claude. En mode relais, seuls le cours et la question sont envoyés, par votre relais, au service Claude (Anthropic) ; jamais le prénom.
       Une application gratuite proposée par l'association Al-Asr.</div>`;
-    html += `<div class="section-titre"><h2>Tout recommencer</h2></div><div class="carte carte-pad">
+    html += enfants.length > 1 ? `<div class="section-titre"><h2>Retirer ${esc(etat.prenom)}</h2></div><div class="carte carte-pad">
+      <p class="aide" style="margin-bottom:10px">Efface le parcours, les devoirs, les cours et les photos de ${esc(etat.prenom)} sur cet appareil. Les autres enfants ne sont pas touchés. Faites d'abord une sauvegarde.</p>
+      <button class="btn btn-danger btn-plein" id="effacer">Effacer les données de ${esc(etat.prenom)}</button></div></div>`
+      : `<div class="section-titre"><h2>Tout recommencer</h2></div><div class="carte carte-pad">
       <p class="aide" style="margin-bottom:10px">Efface toutes les données de cet appareil. Faites d'abord une sauvegarde.</p>
       <button class="btn btn-danger btn-plein" id="effacer">Effacer toutes les données</button></div></div>`;
     app.innerHTML = html;
 
     const q = (x) => app.querySelector(x);
     const enregistrer = async (msg) => { await sauver(); if (msg) toast(msg); };
-    q("#verrouiller").onclick = () => { parentOuvert = false; aller("#/"); };
+    q("#verrouiller").onclick = () => { parentOuvert = false; if (enfants.length > 1) choixFait = false; aller("#/"); };
+    app.querySelectorAll("[data-enfant]").forEach((b) => b.onclick = async () => {
+      etat = await S.choisirProfil(b.dataset.enfant); completer(etat); M.nettoyer(etat); await sauver();
+      choixFait = true; afficher(); toast("Réglages de " + etat.prenom + ".");
+    });
+    q("#ajout-enfant").onclick = async () => {
+      if (!(await D.confirmer("Ajouter un enfant ?", "Un nouveau profil va être créé sur cet appareil. Votre enfant tapera son prénom, choisira sa classe et sa carte. Le code parent reste le même.", "Créer le profil", "vert"))) return;
+      etat = await S.creerProfil(etat.parent); completer(etat); await sauver();
+      parentOuvert = false; history.replaceState(null, "", "#/"); afficher();
+    };
+    q("#theme-parcours").onclick = async (e) => {
+      const b = e.target.closest("[data-t]"); if (!b) return;
+      etat.parcours = etat.parcours || { coffres: 0, trophees: 0, objectif: null };
+      etat.parcours.theme = b.dataset.t; await enregistrer("Carte choisie."); afficher();
+    };
+    if (q("#ecouter")) q("#ecouter").onchange = (e) => { r.ecouter = e.target.checked; enregistrer(r.ecouter ? "Bouton « Écouter » activé." : "Bouton « Écouter » désactivé."); };
     lierTableauDeBord();
     app.querySelectorAll("[data-cout]").forEach((i) => i.onchange = async () => { const x = etat.recompenses.find((r) => r.id === i.dataset.cout); x.cout = Math.max(5, Math.round(+i.value || x.cout)); await enregistrer("Coût enregistré."); });
     app.querySelectorAll("[data-cond]").forEach((i) => i.onchange = async () => { etat.recompenses.find((r) => r.id === i.dataset.cond).condition = i.value.trim(); await enregistrer("Condition enregistrée."); });
@@ -1642,7 +1738,10 @@
     q("#prenom").onchange = (e) => { const v = e.target.value.trim(); if (v) { etat.prenom = v; enregistrer("Prénom enregistré."); } };
     q("#classe").onclick = async (e) => {
       const b = e.target.closest("[data-c]"); if (!b) return;
-      etat.profil.classe = b.dataset.c; S.adapterMatieres(etat); await enregistrer("Classe enregistrée."); afficher();
+      const avant = O.cycle(etat.profil.classe);
+      etat.profil.classe = b.dataset.c; S.adapterMatieres(etat);
+      if (O.cycle(b.dataset.c) !== avant && O.cycle(b.dataset.c) !== "c") S.reglagesDeDepart(etat);
+      await enregistrer("Classe enregistrée."); afficher();
     };
     q("#matieres").onclick = async (e) => {
       const b = e.target.closest("[data-m]");
@@ -1693,11 +1792,14 @@
     };
     const eff = q("#ia-effacer"); if (eff) eff.onclick = async () => { if (await D.confirmer("Effacer l'historique ?", "La liste des questions posées sera effacée de cet appareil.", "Effacer", "danger")) { ia.journal = []; await enregistrer("Historique effacé."); afficher(); } };
     q("#effacer").onclick = async () => {
-      const rr = await D.ouvrir({ titre: "Effacer toutes les données ?", texte: "Le jardin, les devoirs, les cours, les photos et les réglages seront supprimés de cet appareil. Pour confirmer, écrivez EFFACER.",
+      const plusieurs = enfants.length > 1;
+      const rr = await D.ouvrir({ titre: plusieurs ? `Effacer les données de ${etat.prenom} ?` : "Effacer toutes les données ?", texte: (plusieurs ? `Le parcours, les devoirs, les cours et les photos de ${etat.prenom} seront supprimés de cet appareil.` : "Le parcours, les devoirs, les cours, les photos et les réglages seront supprimés de cet appareil.") + " Pour confirmer, écrivez EFFACER.",
         champs: [{ nom: "mot", libelle: "", placeholder: "EFFACER" }], boutons: [{ libelle: "Annuler", valeur: "annuler" }, { libelle: "Effacer", valeur: "ok", style: "danger" }],
         verifier: (v, val) => (v === "ok" && val.mot !== "EFFACER" ? "Écrivez EFFACER en majuscules." : null) });
       if (rr.bouton !== "ok") return;
-      await S.toutEffacer(); etat = null; parentOuvert = false; aller("#/"); afficher();
+      parentOuvert = false;
+      if (plusieurs) { await S.supprimerProfil(S.profilActif()); etat = await S.lireEtat(); if (etat) completer(etat); choixFait = false; history.replaceState(null, "", "#/"); afficher(); return; }
+      await S.toutEffacer(); etat = null; aller("#/"); afficher();
     };
   }
 

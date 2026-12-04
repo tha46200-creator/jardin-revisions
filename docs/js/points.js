@@ -25,6 +25,20 @@
     { id: "r-message", cat: "reconnaissance", nom: "Un message personnalisé d'un parent", cout: 10 },
     { id: "r-fete", cat: "reconnaissance", nom: "Fêter un progrès en famille", cout: 30 },
   ];
+  // Pour les plus jeunes (CE-CM) : des récompenses simples et proches.
+  const CATALOGUE_PRIMAIRE = [
+    { id: "r-dessert", cat: "famille", nom: "Choisir le dessert du dîner", cout: 15 },
+    { id: "r-histoire", cat: "famille", nom: "Une histoire de plus le soir", cout: 15 },
+    { id: "r-jeux", cat: "famille", nom: "Un jeu de société avec un parent", cout: 25 },
+    { id: "r-film", cat: "famille", nom: "Choisir le dessin animé ou le film", cout: 30 },
+    { id: "r-parc", cat: "sorties", nom: "Une sortie au parc", cout: 40 },
+    { id: "r-sortie", cat: "sorties", nom: "Choisir une sortie", cout: 80 },
+    { id: "r-moment", cat: "privileges", nom: "Un moment rien qu'avec papa ou maman", cout: 40 },
+    { id: "r-privilege", cat: "privileges", nom: "Un privilège convenu à l'avance", cout: 30 },
+    { id: "r-diplome", cat: "reconnaissance", nom: "Un diplôme de champion des devoirs", cout: 20 },
+    { id: "r-message", cat: "reconnaissance", nom: "Un petit mot d'un parent", cout: 10 },
+  ];
+  const catalogueDefaut = (classe) => (global.Outils.cycle(classe) === "c" ? CATALOGUE_DEFAUT : CATALOGUE_PRIMAIRE).map((r) => ({ ...r, active: true, condition: "" }));
   const CATS_RECOMPENSES = { famille: "Moments en famille", sorties: "Activités et sorties", privileges: "Privilèges définis en famille", reconnaissance: "Reconnaissance" };
 
   function init(etat) {
@@ -141,7 +155,7 @@
   }
 
   global.Points = {
-    CATEGORIES, CATALOGUE_DEFAUT, CATS_RECOMPENSES, init, gagner, total, solde, disponible, enAttente, parCategorie,
+    CATEGORIES, CATALOGUE_DEFAUT, CATALOGUE_PRIMAIRE, catalogueDefaut, CATS_RECOMPENSES, init, gagner, total, solde, disponible, enAttente, parCategorie,
     joursDeSuite, apresSeance, engagementsDuRituel, verifierEngagements, demander, repondreDemande, reconnaissance,
   };
 })(typeof window !== "undefined" ? window : globalThis);

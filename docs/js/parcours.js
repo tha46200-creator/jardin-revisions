@@ -5,16 +5,29 @@
 (function (global) {
   "use strict";
   const PAS_PAR_CARTE = 40;
-  const CARTES = [
-    {
-      image: "img/carte-1.jpg", largeur: 1376, hauteur: 768,
-      // Le chemin dessiné sur l'image, du départ (en bas à gauche) au trophée (en haut à droite)
-      chemin: [[303, 760], [323, 713], [343, 667], [370, 627], [390, 580], [430, 533], [483, 523], [550, 547], [603, 567], [657, 600],
-        [703, 620], [750, 627], [823, 633], [889, 602], [950, 563], [939, 524], [889, 502], [839, 485], [789, 469], [756, 458],
-        [794, 430], [828, 397], [883, 416], [928, 413], [967, 397], [1028, 386], [1078, 383], [1081, 347], [1040, 335], [994, 330],
-        [939, 313], [906, 308], [939, 286], [972, 272], [1017, 263]],
-    },
-  ];
+  // Chaque thème a sa série de cartes. Le chemin est dessiné sur l'image, du départ (en bas à gauche) à l'arrivée (en haut à droite).
+  const THEMES = {
+    aventure: { nom: "L'aventure", vignette: "img/vignette-aventure.jpg", cartes: [
+      {
+        image: "img/carte-1.jpg", largeur: 1376, hauteur: 768,
+        chemin: [[303, 760], [323, 713], [343, 667], [370, 627], [390, 580], [430, 533], [483, 523], [550, 547], [603, 567], [657, 600],
+          [703, 620], [750, 627], [823, 633], [889, 602], [950, 563], [939, 524], [889, 502], [839, 485], [789, 469], [756, 458],
+          [794, 430], [828, 397], [883, 416], [928, 413], [967, 397], [1028, 386], [1078, 383], [1081, 347], [1040, 335], [994, 330],
+          [939, 313], [906, 308], [939, 286], [972, 272], [1017, 263]],
+      },
+    ] },
+    course: { nom: "La course", vignette: "img/vignette-piste.jpg", cartes: [
+      {
+        image: "img/carte-piste.jpg", largeur: 1376, hauteur: 774,
+        chemin: [[206, 695], [329, 673], [461, 654], [568, 638], [625, 613], [613, 576], [543, 553], [444, 535], [362, 506], [321, 465],
+          [346, 424], [428, 402], [543, 388], [675, 380], [790, 366], [889, 337], [938, 292], [905, 257], [807, 247], [675, 245],
+          [568, 239], [506, 212], [535, 183], [642, 174], [782, 174], [922, 183], [1053, 206], [1111, 193], [1134, 160], [1099, 123],
+          [1004, 107], [913, 114], [897, 99], [938, 91], [1053, 86], [1169, 81], [1259, 69]],
+      },
+    ] },
+  };
+  const CARTES = THEMES.aventure.cartes;
+  const themeDe = (etat) => THEMES[(etat.parcours && etat.parcours.theme) || "aventure"] || THEMES.aventure;
 
   function pasTotal(etat) {
     const j = etat.jardin || {};
@@ -23,7 +36,8 @@
   function position(etat) {
     const pas = pasTotal(etat);
     const numero = Math.floor(pas / PAS_PAR_CARTE) + 1;
-    return { pas, numero, ici: pas % PAS_PAR_CARTE, carte: CARTES[(numero - 1) % CARTES.length] };
+    const cartes = themeDe(etat).cartes;
+    return { pas, numero, ici: pas % PAS_PAR_CARTE, carte: cartes[(numero - 1) % cartes.length] };
   }
 
   // Coffres (tous les 5 pas) et trophées (tous les 40 pas) atteints depuis la dernière fois.
@@ -95,5 +109,5 @@
     return pos;
   }
 
-  global.Parcours = { PAS_PAR_CARTE, pasTotal, position, verifier, dessiner };
+  global.Parcours = { PAS_PAR_CARTE, THEMES, CARTES, themeDe, pasTotal, position, verifier, dessiner };
 })(typeof window !== "undefined" ? window : globalThis);

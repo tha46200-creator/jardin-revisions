@@ -6,7 +6,10 @@
   const NOM_BASE = "jardin-revisions";
   const VERSION_FORMAT = 2;
   let base = null;
-  let memoire = { etat: null, photos: new Map() }; // secours si IndexedDB est indisponible
+  let memoire = { etats: new Map(), photos: new Map() }; // secours si IndexedDB est indisponible
+  // Plusieurs enfants sur le même appareil : un état par enfant, rangé sous sa propre clé.
+  // Le premier enfant garde la clé historique "principal" (aucune migration de données).
+  let profils = { liste: [], actif: "principal" };
 
   function ouvrir() {
     return new Promise((ok) => {
@@ -38,6 +41,14 @@
     base = await ouvrir();
     // Demande au navigateur de ne pas effacer les données (utile sur iPhone/iPad).
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* rien */ }
+    const p = await lireCle("profils");
+    if (p && Array.isArray(p.liste) && p.liste.length) profils = p;
+    else {
+      const ancien = await lireCle("principal");
+      profils = { liste: [{ id: "principal", prenom: (ancien && ancien.prenom) || "", classe: ancien && ancien.profil ? ancien.profil.classe : null }], actif: "principal" };
+      await ecrireCle("profils", profils);
+    }
+    if (!profils.liste.some((x) => x.id === profils.actif)) profils.actif = profils.liste[0].id;
     return !!base;
   }
 
@@ -56,36 +67,49 @@
       jardin: { feuilles: 0, fleurs: 0, branches: 0, gouttes: 0 },
       // Minutes de travail possibles par jour (0 = dimanche … 6 = samedi). 0 = repos.
       dispo: { jours: { 0: 40, 1: 60, 2: 60, 3: 60, 4: 60, 5: 40, 6: 40 }, activites: {}, exceptions: [] },
-      reglages: { dureeRevision: 20, dureeMaxSeance: 30, dureePause: 5, heureRappel: "17:30", derniereSauvegarde: null, exportes: [] },
+      reglages: { dureeRevision: 20, dureeMaxSeance: 30, dureePause: 5, heureRappel: "17:30", derniereSauvegarde: null, exportes: [], ecouter: false },
       rituels: [], // dates des « Je prépare ma semaine »
       coach: [], bilans: [], bilansJour: [], messagesParent: [],
     };
   }
 
   // Matières selon la classe (primaire ou collège). On ne supprime jamais une matière : on la masque.
-  const CLASSES = ["CM1", "CM2", "6e", "5e", "4e", "3e"];
-  const estPrimaire = (classe) => classe === "CM1" || classe === "CM2";
+  const CLASSES = ["CE2", "CM1", "CM2", "6e", "5e", "4e", "3e"];
+  const estPrimaire = (classe) => Outils.cycle(classe) !== "c";
   function adapterMatieres(etat) {
-    const prim = estPrimaire(etat.profil && etat.profil.classe);
+    const cy = Outils.cycle(etat.profil && etat.profil.classe);
     for (const d of MATIERES_DEFAUT) {
       let m = etat.matieres.find((x) => x.id === d.id);
       if (!m) { m = { ...d }; etat.matieres.push(m); }
       if (m.perso) continue;
-      const pour = d.cycles || "pc";
-      m.cachee = !pour.includes(prim ? "p" : "c");
-      if (d.noms) m.nom = prim ? d.noms.p : d.noms.c;
+      const pour = d.cycles || "epc";
+      m.cachee = !pour.includes(cy);
+      if (d.noms) m.nom = cy === "c" ? d.noms.c : d.noms.p;
     }
   }
 
-  // cycles : "p" = primaire (CM1-CM2), "c" = collège
+  // Réglages de départ adaptés à l'âge (appelé à la création du profil)
+  function reglagesDeDepart(etat) {
+    const cy = Outils.cycle(etat.profil && etat.profil.classe);
+    if (cy === "e") {
+      Object.assign(etat.reglages, { dureeRevision: 10, dureeMaxSeance: 15, dureePause: 5, ecouter: true });
+      etat.dispo.jours = { 0: 0, 1: 20, 2: 20, 3: 20, 4: 20, 5: 10, 6: 10 }; // 2 petites séances au plus par jour
+    } else if (cy === "p") {
+      Object.assign(etat.reglages, { dureeRevision: 15, dureeMaxSeance: 20, ecouter: true });
+      etat.dispo.jours = { 0: 20, 1: 30, 2: 30, 3: 30, 4: 30, 5: 20, 6: 20 };
+    }
+  }
+
+  // cycles : "e" = CE1-CE2, "p" = CM1-CM2, "c" = collège (absent = toutes les classes)
   const MATIERES_DEFAUT = [
     { id: "fr", nom: "Français", couleur: "#D9694F" },
     { id: "ma", nom: "Maths", couleur: "#3D7CC9" },
-    { id: "hg", nom: "Histoire-Géo-EMC", noms: { p: "Histoire-Géo", c: "Histoire-Géo-EMC" }, couleur: "#B0832A" },
+    { id: "qm", nom: "Questionner le monde", couleur: "#3E9A55", cycles: "e" },
+    { id: "hg", nom: "Histoire-Géo-EMC", noms: { p: "Histoire-Géo", c: "Histoire-Géo-EMC" }, couleur: "#B0832A", cycles: "pc" },
     { id: "an", nom: "Anglais", couleur: "#C4507A" },
     { id: "lv", nom: "LV2", couleur: "#D98A1F", cycles: "c" },
     { id: "sc", nom: "Sciences", couleur: "#3E9A55", cycles: "p" },
-    { id: "em", nom: "EMC", couleur: "#8A7A4F", cycles: "p" },
+    { id: "em", nom: "EMC", couleur: "#8A7A4F", cycles: "ep" },
     { id: "sv", nom: "SVT", couleur: "#3E9A55", cycles: "c" },
     { id: "pc", nom: "Physique-Chimie", couleur: "#7B5CC4", cycles: "c" },
     { id: "te", nom: "Technologie", couleur: "#2E9C98", cycles: "c" },
@@ -94,13 +118,72 @@
     { id: "ep", nom: "EPS", couleur: "#C9663C" },
   ];
 
-  async function lireEtat() {
-    if (!base) return memoire.etat;
-    return tx("etat", "readonly", (m) => m.get("principal"));
+  async function lireCle(cle) {
+    if (!base) return memoire.etats.get(cle) || null;
+    return tx("etat", "readonly", (m) => m.get(cle));
   }
+  async function ecrireCle(cle, valeur) {
+    if (!base) { memoire.etats.set(cle, valeur); return; }
+    await tx("etat", "readwrite", (m) => m.put(valeur, cle));
+  }
+  async function effacerCle(cle) {
+    if (!base) { memoire.etats.delete(cle); return; }
+    await tx("etat", "readwrite", (m) => m.delete(cle));
+  }
+
+  const lireEtat = () => lireCle(profils.actif);
   async function ecrireEtat(etat) {
-    if (!base) { memoire.etat = etat; return; }
-    await tx("etat", "readwrite", (m) => m.put(etat, "principal"));
+    await ecrireCle(profils.actif, etat);
+    const p = profils.liste.find((x) => x.id === profils.actif);
+    const classe = etat && etat.profil ? etat.profil.classe : null;
+    if (p && etat && (p.prenom !== etat.prenom || p.classe !== classe)) { p.prenom = etat.prenom; p.classe = classe; await ecrireCle("profils", profils); }
+  }
+
+  // ---------- Profils (un par enfant) ----------
+  const listeProfils = () => profils.liste.map((x) => ({ ...x }));
+  const profilActif = () => profils.actif;
+  async function choisirProfil(id) {
+    if (!profils.liste.some((x) => x.id === id)) return null;
+    profils.actif = id; await ecrireCle("profils", profils);
+    return lireEtat();
+  }
+  // Nouveau profil vide (le code parent est partagé : on le recopie).
+  async function creerProfil(parent) {
+    const id = "enfant-" + Outils.id();
+    const etat = etatVide(); etat.parent = parent || null;
+    profils.liste.push({ id, prenom: "", classe: null });
+    profils.actif = id;
+    await ecrireCle(id, etat); await ecrireCle("profils", profils);
+    return etat;
+  }
+  // Supprime un profil et ses photos. Il en reste toujours au moins un.
+  async function supprimerProfil(id) {
+    const e = await lireCle(id);
+    for (const ph of photosDe(e)) await supprimerPhoto(ph);
+    await effacerCle(id);
+    profils.liste = profils.liste.filter((x) => x.id !== id);
+    if (!profils.liste.length) profils.liste.push({ id: "principal", prenom: "", classe: null });
+    if (!profils.liste.some((x) => x.id === profils.actif)) profils.actif = profils.liste[0].id;
+    await ecrireCle("profils", profils);
+  }
+  // Profils commencés mais jamais terminés (prénom non saisi) : on les retire s'il y en a d'autres.
+  async function retirerProfilsVides() {
+    for (const p of profils.liste.slice()) if (!p.prenom && profils.liste.length > 1) {
+      const e = await lireCle(p.id);
+      if (!e || !e.prenom) await supprimerProfil(p.id);
+    }
+  }
+  // Applique une modification à tous les profils (ex. : nouveau code parent).
+  async function pourTousLesProfils(modifier) {
+    for (const p of profils.liste) {
+      if (p.id === profils.actif) continue;
+      const e = await lireCle(p.id);
+      if (e) { modifier(e); await ecrireCle(p.id, e); }
+    }
+  }
+  function photosDe(etat) {
+    if (!etat) return [];
+    return Array.from(new Set((JSON.stringify(etat).match(/"ph-[^"]+"/g) || []).map((x) => x.slice(1, -1))));
   }
 
   async function ajouterPhoto(blob) {
@@ -125,7 +208,8 @@
     return res;
   }
   async function toutEffacer() {
-    if (!base) { memoire = { etat: null, photos: new Map() }; return; }
+    profils = { liste: [{ id: "principal", prenom: "", classe: null }], actif: "principal" };
+    if (!base) { memoire = { etats: new Map(), photos: new Map() }; return; }
     await tx("etat", "readwrite", (m) => m.clear());
     await tx("photos", "readwrite", (m) => m.clear());
   }
@@ -138,7 +222,7 @@
 
   async function fabriquerSauvegarde(etat, avecPhotos, motDePasse) {
     const photos = {};
-    if (avecPhotos) for (const [id, blob] of await toutesLesPhotos()) if (blob) photos[id] = await blobVersTexte(blob);
+    if (avecPhotos) for (const id of photosDe(etat)) { const blob = await lirePhoto(id); if (blob) photos[id] = await blobVersTexte(blob); }
     const creeLe = new Date().toISOString();
     const contenu = JSON.stringify({ application: "jardin-revisions", format: VERSION_FORMAT, creeLe, avecPhotos: !!avecPhotos, etat, photos });
     if (!motDePasse) return new Blob([contenu], { type: "application/json" });
@@ -164,8 +248,9 @@
     return d;
   }
 
+  // Remplace les données de l'enfant actif seulement (les autres profils ne sont pas touchés).
   async function restaurer(c) {
-    await toutEffacer();
+    for (const ph of photosDe(await lireEtat())) await supprimerPhoto(ph);
     for (const [id, data] of Object.entries(c.photos || {})) {
       const blob = await texteVersBlob(data);
       if (!base) memoire.photos.set(id, blob); else await tx("photos", "readwrite", (m) => m.put(blob, id));
@@ -180,7 +265,7 @@
   }
 
   global.Stockage = {
-    demarrer, etatVide, lireEtat, ecrireEtat, ajouterPhoto, lirePhoto, supprimerPhoto, toutEffacer,
+    demarrer, etatVide, lireEtat, ecrireEtat, listeProfils, profilActif, choisirProfil, creerProfil, supprimerProfil, retirerProfilsVides, pourTousLesProfils, reglagesDeDepart, ajouterPhoto, lirePhoto, supprimerPhoto, toutEffacer,
     fabriquerSauvegarde, lireSauvegarde, ouvrirSauvegarde, restaurer, adapterMatieres, CLASSES, estPrimaire, estPersistant: () => !!base, MATIERES_DEFAUT,
   };
 })(window);
