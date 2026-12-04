@@ -32,7 +32,17 @@
     // Si l'appli reste ouverte jusqu'au lendemain, on remet la journée à jour.
     document.addEventListener("visibilitychange", () => { if (!document.hidden && etat) { M.nettoyer(etat); sauver(); afficher(); } });
     afficher();
-    if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      // Une nouvelle version vient de s'installer : on recharge une fois pour l'afficher tout de suite.
+      const avaitDejaUnSW = !!navigator.serviceWorker.controller;
+      let recharge = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!avaitDejaUnSW || recharge) return;
+        recharge = true;
+        if (!document.querySelector(".modale") && !/#\/(ajouter|modifier|seance|brevet|ia)/.test(location.hash)) location.reload();
+      });
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
+    }
   }
 
   function completer(e) {
