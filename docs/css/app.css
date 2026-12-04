@@ -288,6 +288,36 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--vert); outl
 .etapes-copier .btn { justify-self: start; }
 .apercu-demande { width: 100%; min-height: 220px; margin-top: 8px; border: 1px solid var(--bord); border-radius: var(--rayon-petit); padding: 10px; font-size: .8rem; background: var(--carte-2); }
 
+/* ---------- Parcours (carte de jeu) ---------- */
+.carte-parcours { overflow: hidden; }
+.grille > *, .colonne-jardin { min-width: 0; }
+.carte-defile { max-width: 100%; }
+.carte-defile { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-behavior: auto; }
+.carte-defile::-webkit-scrollbar { display: none; }
+.carte-jeu { position: relative; height: 360px; width: calc(360px * var(--ratio)); }
+.carte-jeu img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.carte-jeu svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+@media (min-width: 820px) { .carte-jeu { height: auto; width: 100%; aspect-ratio: var(--ratio); } .carte-defile { overflow-x: hidden; } }
+.carte-jeu .fait { fill: #FFD54A; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 6px rgba(255, 213, 74, .9)); }
+.carte-jeu .afaire { fill: rgba(255, 255, 255, .75); stroke: rgba(30, 43, 39, .35); stroke-width: 2; }
+.coffre-marque circle { fill: #fff; stroke: #B5722F; stroke-width: 5; }
+.coffre-marque text { font: 700 20px Poppins, sans-serif; fill: #8A5418; }
+.coffre-marque.ouvert circle { fill: #FFD54A; stroke: #fff; }
+.coffre-marque.ouvert text { fill: #1E2B27; }
+.avatar .halo { fill: rgba(255, 255, 255, .35); animation: halo 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes halo { 50% { transform: scale(1.25); opacity: .4; } }
+.parcours-infos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--bord); }
+.pi { padding: 10px 8px; border-left: 1px solid var(--bord); font-size: .72rem; color: var(--encre-douce); line-height: 1.25; }
+.pi:first-child { border-left: none; }
+.pi b { display: block; color: var(--encre); font-size: .84rem; margin-bottom: 2px; }
+.pi .jauge { height: 6px; border-radius: 6px; background: #E4EEF3; overflow: hidden; margin: 3px 0; }
+.pi .jauge i { display: block; height: 100%; background: linear-gradient(90deg, #4FA8C9, #7EC8E3); }
+.lien { background: none; border: none; padding: 0; color: var(--vert); font-weight: 700; font-size: .74rem; text-decoration: underline; text-align: left; }
+.choix-objectif { display: grid; gap: 4px; max-height: 50vh; overflow: auto; margin-bottom: 8px; }
+.confettis { position: fixed; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; }
+.confettis i { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; animation: tombe 2.2s ease-in forwards; }
+@keyframes tombe { to { top: 105%; transform: rotate(540deg) translateX(40px); } }
+
 /* ---------- Ma semaine ---------- */
 .semaine-titre { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .semaine-jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }

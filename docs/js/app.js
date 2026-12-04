@@ -148,8 +148,8 @@
         <h1>Bienvenue dans ton jardin</h1>
         <p class="intro">Note tes évaluations et tes devoirs : l'application t'aide à les répartir, un petit morceau à la fois.</p>
         <ul class="regles carte carte-pad">
-          <li>${I.feuille}<span><b>J'ai compris</b> : une feuille pousse sur ton arbre.</span></li>
-          <li>${I.goutte}<span><b>Pas encore, mais j'ai essayé</b> : une goutte dans le seau. 10 gouttes, et une nouvelle branche pousse.</span></li>
+          <li>${I.feuille}<span><b>J'ai compris</b> : tu avances d'un pas sur ton parcours, jusqu'au trophée.</span></li>
+          <li>${I.goutte}<span><b>Pas encore, mais j'ai essayé</b> : +1 d'énergie. À 10, tu fais un bond de 5 pas.</span></li>
           <li>${I.replacer}<span><b>Pas fait</b> : rien ne pousse, la séance est replacée un autre jour.</span></li>
         </ul>
         <form id="f-prenom">
@@ -221,17 +221,20 @@
     const sauvegardeAncienne = etat.evaluations.length + etat.devoirs.length > 0 &&
       (etat.reglages.derniereSauvegarde ? O.ecart(etat.reglages.derniereSauvegarde, auj) >= 7 : O.ecart(etat.creeLe, auj) >= 7);
 
-    let html = entete(`Le jardin de <em>${esc(etat.prenom)}</em>`, O.dateLongue(auj))
+    let html = entete(`L'aventure de <em>${esc(etat.prenom)}</em>`, O.dateLongue(auj))
       .replace("</h1>", `</h1><a class="pastille-points" href="#/progres?vue=recompenses" aria-label="Mes points">${Pts.disponible(etat)} pt${Pts.disponible(etat) > 1 ? "s" : ""}</a>`);
-    html += `<div class="grille"><section class="colonne-jardin" aria-label="Mon arbre">
-      <div class="carte carte-jardin">${JardinDessin.arbre(j, cel ? cel.options : { })}
-        <div class="compteurs">
-          <div class="compteur"><b>${j.feuilles}</b><span>feuille${j.feuilles > 1 ? "s" : ""}</span></div>
-          <div class="compteur"><b>${j.fleurs}</b><span>fleur${j.fleurs > 1 ? "s" : ""}</span></div>
-          <div class="compteur"><b>${j.branches}</b><span>branche${j.branches > 1 ? "s" : ""}</span></div>
-          <div class="compteur"><b>${j.gouttes}</b><span>goutte${j.gouttes > 1 ? "s" : ""}</span></div>
+    const evParcours = window.Parcours.verifier(etat, auj);
+    const pos = window.Parcours.position(etat);
+    const objectif = etat.parcours.objectif && etat.recompenses.find((x) => x.id === etat.parcours.objectif && x.active);
+    const avantCoffre = 5 - (pos.ici % 5), avantTrophee = window.Parcours.PAS_PAR_CARTE - pos.ici;
+    html += `<div class="grille"><section class="colonne-jardin" aria-label="Mon parcours">
+      <div class="carte carte-parcours"><div id="parcours"></div>
+        <div class="parcours-infos">
+          <div class="pi"><b>${avantTrophee <= 5 && avantCoffre === avantTrophee ? "Trophée" : O.pluriel(avantCoffre, "pas", "pas")}</b><span>${avantTrophee <= 5 && avantCoffre === avantTrophee ? "en vue !" : "avant le prochain coffre"}</span></div>
+          <div class="pi"><b>Trophée : ${O.pluriel(avantTrophee, "pas", "pas")}</b>${objectif ? `<span>${esc(objectif.nom)}</span>` : `<button class="lien" data-action="objectif">Choisir ma récompense</button>`}</div>
+          <div class="pi"><b>Énergie ${j.gouttes}/10</b><div class="jauge"><i style="width:${j.gouttes * 10}%"></i></div><span>à 10 : bond de 5 pas</span></div>
         </div>
-        <p class="encouragement">Encore ${O.pluriel(reste, "essai")} et ton arbre aura une nouvelle branche.</p>
+        <p class="encouragement">Carte ${pos.numero} · ${O.pluriel(pos.ici, "pas", "pas")} sur ${window.Parcours.PAS_PAR_CARTE}. Chaque séance te fait avancer, et on ne recule jamais.</p>
       </div></section><section>`;
 
     for (const ev of ressentis) {
@@ -305,7 +308,14 @@
     }
     html += `</section></div>`;
     app.innerHTML = html;
+    window.Parcours.dessiner(app.querySelector("#parcours"), etat, { depuis: etat.parcours.vu });
+    if (etat.parcours.vu !== pos.pas) { etat.parcours.vu = pos.pas; sauver(); }
+    const troph = evParcours.find((x) => x.type === "trophee"), nbCoffres = evParcours.filter((x) => x.type === "coffre").length;
+    if (troph) { sauver(); confettis(); D.informer("Trophée atteint !", troph.recompense ? `Bravo ! Ta récompense « ${troph.recompense} » est demandée : un parent va la valider avec toi. Une nouvelle carte commence.` : "Bravo, tu es arrivée au sommet ! Une nouvelle carte commence. Pense à choisir la récompense de ton prochain trophée."); }
+    else if (nbCoffres) { sauver(); confettis(); toast(`Coffre ouvert ! +${2 * nbCoffres} points d'assiduité.` + (cel && cel.message ? " " + cel.message : ""), 6000); cel = null; }
     if (cel && cel.message) toast(cel.message, 6000);
+    const bObj = app.querySelector("[data-action=objectif]");
+    if (bObj) bObj.onclick = () => choisirObjectif();
     const bj = app.querySelector("#bilan-jour");
     if (bj) {
       const rep = {};
@@ -315,6 +325,28 @@
         await sauver(); toast("Merci ! C'est noté."); afficher();
       };
     }
+  }
+
+  function confettis() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const z = document.createElement("div"); z.className = "confettis";
+    const couleurs = ["#FFD54A", "#C4507A", "#3D7CC9", "#5FA67A", "#F49D84", "#9B6BD6"];
+    for (let i = 0; i < 40; i++) { const c = document.createElement("i"); c.style.left = Math.random() * 100 + "%"; c.style.background = couleurs[i % couleurs.length]; c.style.animationDelay = Math.random() * 0.4 + "s"; c.style.transform = `rotate(${Math.random() * 360}deg)`; z.appendChild(c); }
+    document.body.appendChild(z); setTimeout(() => z.remove(), 2600);
+  }
+
+  async function choisirObjectif() {
+    const actives = etat.recompenses.filter((x) => x.active);
+    if (!actives.length) return D.informer("Pas encore de récompenses", "Demande à un parent de choisir des récompenses dans l'espace parent.");
+    const r = await D.ouvrir({
+      titre: "Ma récompense au trophée", texte: "Quand tu atteindras le trophée, cette récompense sera demandée à tes parents (sans dépenser tes points).",
+      html: `<div class="choix-objectif">${actives.map((x, i) => `<label class="case-texte"><input type="radio" name="obj" value="${x.id}" ${i === 0 ? "checked" : ""}> ${esc(x.nom)}</label>`).join("")}</div>`,
+      boutons: [{ libelle: "Annuler", valeur: "annuler" }, { libelle: "Choisir", valeur: "ok", style: "vert" }],
+    });
+    if (r.bouton !== "ok") return;
+    const choisi = document.querySelector(".choix-objectif input:checked") || null;
+    etat.parcours.objectif = r.valeurs.obj || (choisi && choisi.value) || actives[0].id;
+    await sauver(); afficher();
   }
 
   // ---------- Formulaire : évaluation ou devoir ----------
@@ -578,7 +610,7 @@
     app.querySelectorAll("[data-retravail]").forEach((b) => b.onclick = async () => { const c = ev.chapitres[+b.dataset.retravail]; c.aRetravailler = !c.aRetravailler; await sauver(); afficher(); });
     app.querySelector('[data-action="agenda"]').onclick = () => exporterAgenda(true);
     app.querySelector('[data-action="supprimer-eval"]').onclick = async () => {
-      if (!(await D.confirmer("Supprimer cette évaluation ?", "Ses séances prévues seront supprimées. Les feuilles déjà gagnées restent sur ton arbre.", "Supprimer", "danger"))) return;
+      if (!(await D.confirmer("Supprimer cette évaluation ?", "Ses séances prévues seront supprimées. Les pas déjà faits sur ton parcours restent.", "Supprimer", "danger"))) return;
       for (const pid of ev.cours.photos) await S.supprimerPhoto(pid);
       etat.evaluations = etat.evaluations.filter((x) => x.id !== ev.id);
       etat.seances = etat.seances.filter((s) => !(s.evalId === ev.id && s.statut === "prevue"));
@@ -608,7 +640,7 @@
     app.innerHTML = html;
     const bAg = app.querySelector('[data-action="agenda"]'); if (bAg) bAg.onclick = () => exporterAgenda(true);
     app.querySelector('[data-action="supprimer-devoir"]').onclick = async () => {
-      if (!(await D.confirmer("Supprimer ce devoir ?", "Ses étapes prévues seront supprimées. Les feuilles déjà gagnées restent sur ton arbre.", "Supprimer", "danger"))) return;
+      if (!(await D.confirmer("Supprimer ce devoir ?", "Ses étapes prévues seront supprimées. Les pas déjà faits sur ton parcours restent.", "Supprimer", "danger"))) return;
       for (const pid of d.cours.photos) await S.supprimerPhoto(pid);
       etat.devoirs = etat.devoirs.filter((x) => x.id !== d.id);
       etat.seances = etat.seances.filter((s) => !(s.devoirId === d.id && s.statut === "prevue"));
@@ -651,8 +683,8 @@
     html += `<div class="section-titre"><h2>Je vérifie mon travail</h2></div><div class="carte carte-pad">${verifs.map((v) => `<label class="case-texte"><input type="checkbox" class="verif" ${v.includes("sac") ? "data-sac" : ""}> ${v}</label>`).join("")}</div>`;
     html += `<div class="section-titre"><h2>Je valide mes efforts</h2></div>
       <div class="reponses">
-        <button class="reponse compris" data-r="compris"><span class="ico">${I.feuille}</span><span><b>${devoir ? "C'est fait" : "J'ai compris"}</b><span>Une feuille pousse sur ton arbre.</span></span></button>
-        <button class="reponse essaye" data-r="essaye"><span class="ico">${I.goutte}</span><span><b>${devoir ? "Commencé, mais pas fini" : "Pas encore, mais j'ai essayé"}</b><span>Une goutte dans le seau, et une séance de plus pour ${devoir ? "finir" : "revoir"}.</span></span></button>
+        <button class="reponse compris" data-r="compris"><span class="ico">${I.feuille}</span><span><b>${devoir ? "C'est fait" : "J'ai compris"}</b><span>Tu avances d'un pas sur ton parcours.</span></span></button>
+        <button class="reponse essaye" data-r="essaye"><span class="ico">${I.goutte}</span><span><b>${devoir ? "Commencé, mais pas fini" : "Pas encore, mais j'ai essayé"}</b><span>+1 d'énergie, et une séance de plus pour ${devoir ? "finir" : "revoir"}.</span></span></button>
         <button class="reponse pasfait" data-r="pasfait"><span class="ico">${I.replacer}</span><span><b>Pas fait</b><span>La séance est replacée un autre jour.</span></span></button>
       </div></div>`;
     app.innerHTML = html;
@@ -726,7 +758,7 @@
       });
       if (coachSeance === s.id) coachSeance = null;
       await sauver();
-      const message = (r.evenements.includes("branche") ? "Ton seau est plein : il arrose ton arbre, et une nouvelle branche pousse !" : r.message) + textePoints(gains);
+      const message = (r.evenements.includes("branche") ? "Ton énergie est pleine : tu fais un bond de 5 pas sur ton parcours !" : r.message) + textePoints(gains);
       // Encore des missions aujourd'hui ? On propose la suite (ou une pause).
       if (M.seancesDuJour(etat, O.aujourdhui()).length && b.dataset.r !== "pasfait") {
         history.replaceState(null, "", "#/suite?msg=" + encodeURIComponent(message)); afficher(); return;
@@ -941,13 +973,13 @@
     const val = app.querySelector("#valider"); if (val) val.onclick = async () => {
       etat.rituels = etat.rituels || [];
       etat.rituels.push({ le: auj, note: rituelEnCours.note.trim(), prevues: Pts.engagementsDuRituel(etat, auj) });
-      etat.jardin.feuilles += 1;
+      etat.jardin.feuilles += 3; // 3 pas sur le parcours
       Pts.gagner(etat, "organisation", 10, "Semaine préparée", "rituel-" + auj);
       const perso = etat.seances.some((x) => x.statut === "prevue" && x.choisieParEnfant) || rituelEnCours.note.trim();
       if (perso) Pts.gagner(etat, "organisation", 2, "Planning construit à sa façon", "rituel-perso-" + auj);
       rituelEnCours = { propose: false, note: "" };
       await sauver();
-      aCelebrer = { options: { feuilleNeuve: true }, message: `Semaine prête ! Une feuille de plus et +${perso ? 12 : 10} points d'organisation.` };
+      aCelebrer = { options: { feuilleNeuve: true }, message: `Semaine prête ! 3 pas de plus sur ton parcours et +${perso ? 12 : 10} points d'organisation.` };
       aller("#/");
     };
   }
@@ -1044,7 +1076,7 @@
     });
     const sup = app.querySelector("#suppr-exam");
     if (sup) sup.onclick = async () => {
-      if (!(await D.confirmer("Supprimer ce brevet blanc ?", "Les séances prévues seront supprimées. Les points et les feuilles gagnés restent.", "Supprimer", "danger"))) return;
+      if (!(await D.confirmer("Supprimer ce brevet blanc ?", "Les séances prévues seront supprimées. Les points et les pas déjà gagnés restent.", "Supprimer", "danger"))) return;
       const ids = evs.map((x) => x.id);
       etat.evaluations = etat.evaluations.filter((x) => !ids.includes(x.id));
       etat.seances = etat.seances.filter((s) => !(ids.includes(s.evalId) && s.statut === "prevue"));

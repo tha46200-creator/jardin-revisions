@@ -27,7 +27,7 @@
       const form = fond.querySelector("form");
       const premier = form.querySelector("input");
       setTimeout(() => (premier || form.querySelector("button[type=submit]") || form.querySelector("button")).focus(), 50);
-      const valeurs = () => { const v = {}; form.querySelectorAll("input[name], select[name], textarea[name]").forEach((i) => { v[i.name] = i.type === "checkbox" ? i.checked : i.value; }); return v; };
+      const valeurs = () => { const v = {}; form.querySelectorAll("input[name], select[name], textarea[name]").forEach((i) => { if (i.type === "radio") { if (i.checked) v[i.name] = i.value; return; } v[i.name] = i.type === "checkbox" ? i.checked : i.value; }); return v; };
       const fermer = (bouton) => { fond.remove(); document.removeEventListener("keydown", echap); fini({ bouton, valeurs: valeurs() }); };
       const echap = (e) => { if (e.key === "Escape") fermer(null); };
       document.addEventListener("keydown", echap);

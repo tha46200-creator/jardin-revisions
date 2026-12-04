@@ -358,10 +358,11 @@
     if (resultat === "compris") {
       s.statut = "comprise"; s.faiteLe = aujourdhui;
       etat.jardin.feuilles += 1; evenements.push("feuille");
-      message = "Bien joué ! Une feuille de plus sur ton arbre.";
+      message = "Bien joué ! Tu avances d'un pas sur ton parcours.";
       if (estDevoir && !etat.seances.some((x) => x.devoirId === s.devoirId && x.statut === "prevue")) {
         c.obj.fait = true;
-        message = "Devoir terminé, bien joué ! Une feuille de plus sur ton arbre.";
+        etat.jardin.feuilles += 1; // un pas de plus pour un devoir terminé
+        message = "Devoir terminé, bien joué ! Tu avances de 2 pas sur ton parcours.";
       }
     } else if (resultat === "essaye") {
       s.statut = "essayee"; s.faiteLe = aujourdhui;
@@ -378,11 +379,11 @@
         }
       }
       if (estDevoir) message = nouvelle
-        ? `C'est commencé, c'est déjà bien : une goutte dans le seau. Une séance pour finir est ajoutée ${O.quand(nouvelle.date, aujourdhui)}.`
-        : "C'est commencé : une goutte dans le seau. C'est à rendre bientôt, essaie de finir ce soir.";
+        ? `C'est commencé, c'est déjà bien : +1 d'énergie. Une séance pour finir est ajoutée ${O.quand(nouvelle.date, aujourdhui)}.`
+        : "C'est commencé : +1 d'énergie. C'est à rendre bientôt, essaie de finir ce soir.";
       else message = nouvelle
-        ? `Ton effort compte : une goutte dans le seau. Une séance pour revoir ce qui bloque est ajoutée ${O.quand(nouvelle.date, aujourdhui)}.`
-        : "Ton effort compte : une goutte dans le seau. L'éval approche : relis ta fiche une dernière fois ce soir.";
+        ? `Ton effort compte : +1 d'énergie. Une séance pour revoir ce qui bloque est ajoutée ${O.quand(nouvelle.date, aujourdhui)}.`
+        : "Ton effort compte : +1 d'énergie. L'éval approche : relis ta fiche une dernière fois ce soir.";
     } else if (resultat === "pasfait") {
       const debut = O.ecart(s.date, aujourdhui) > 0 ? aujourdhui : demain;
       const date = c ? trouverJour(etat, cle, debut, debut, veille, "apres", s.duree || 20) : null;
@@ -410,10 +411,10 @@
     let message;
     if (reponse === "bien" || reponse === "plutot") {
       etat.jardin.fleurs += 1; evenements.push("fleur");
-      message = "Une fleur vient d'éclore sur ton arbre. Bravo !";
+      message = "Bravo ! Tu avances de 2 pas sur ton parcours.";
     } else if (etat.seances.some((s) => s.evalId === ev.id && (s.statut === "comprise" || s.statut === "essayee"))) {
       ajouterGoutte(etat, evenements);
-      message = "Ce n'est pas grave. Tu as révisé, et ça compte : une goutte dans le seau.";
+      message = "Ce n'est pas grave. Tu as révisé, et ça compte : +1 d'énergie.";
     } else message = "Ce n'est pas grave. La prochaine fois, les séances de révision t'aideront.";
     return { evenements, message };
   }
