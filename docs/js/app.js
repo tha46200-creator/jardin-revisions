@@ -209,7 +209,9 @@
   function ecranAccueil() {
     const auj = O.aujourdhui();
     const j = etat.jardin;
-    const cel = aCelebrer; aCelebrer = null;
+    let cel = aCelebrer; aCelebrer = null;
+    const eng = Pts.verifierEngagements(etat, auj);
+    if (eng.length) { sauver(); if (!cel) cel = { options: {}, message: `Tu as tenu tes engagements de la semaine (${eng[0].taux} % des séances prévues) : +5 points de discipline !` }; }
     const duJour = M.seancesDuJour(etat, auj);
     const retard = M.seancesARattraper(etat, auj);
     const devoirs = M.devoirsAVoir(etat, auj);
@@ -619,6 +621,8 @@
   let memoMinuteur = null; // temps restant gardé pendant une pause
   async function ecranSeance(id, params) {
     const defi = params && +params.get("defi");
+    const maintenant = new Date();
+    const heureOuverture = `${String(maintenant.getHours()).padStart(2, "0")}:${String(maintenant.getMinutes()).padStart(2, "0")}`;
     const s = etat.seances.find((x) => x.id === id);
     if (!s || s.statut !== "prevue") return aller("#/");
     const c = M.cible(etat, s); if (!c) return aller("#/");
@@ -717,6 +721,7 @@
         verifications: s.verifications, nbVerifs: verifs.length,
         sac: !!app.querySelector(".verif[data-sac]:checked"),
         coach: coachSeance === s.id,
+        initiative: avant.date === O.aujourdhui() && heureOuverture < (etat.reglages.heureRappel || "17:30"),
         devoirTermine: devoir && c.obj.fait,
       });
       if (coachSeance === s.id) coachSeance = null;
@@ -935,7 +940,7 @@
     const bAg = app.querySelector("[data-action=agenda]"); if (bAg) bAg.onclick = () => exporterAgenda(true);
     const val = app.querySelector("#valider"); if (val) val.onclick = async () => {
       etat.rituels = etat.rituels || [];
-      etat.rituels.push({ le: auj, note: rituelEnCours.note.trim() });
+      etat.rituels.push({ le: auj, note: rituelEnCours.note.trim(), prevues: Pts.engagementsDuRituel(etat, auj) });
       etat.jardin.feuilles += 1;
       Pts.gagner(etat, "organisation", 10, "Semaine préparée", "rituel-" + auj);
       const perso = etat.seances.some((x) => x.statut === "prevue" && x.choisieParEnfant) || rituelEnCours.note.trim();

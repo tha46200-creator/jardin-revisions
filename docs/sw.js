@@ -1,6 +1,6 @@
 /* Fonctionnement hors ligne : tous les fichiers de l'application sont gardés sur l'appareil.
    À chaque nouvelle version, changer VERSION pour que les téléphones reçoivent la mise à jour. */
-const VERSION = "jardin-v0.8.0";
+const VERSION = "jardin-v0.9.0";
 const FICHIERS = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/outils.js", "js/dialogue.js", "js/securite.js", "js/moteur.js", "js/points.js", "js/coach.js", "js/consignes-ia.js", "js/stockage.js", "js/agenda.js", "js/photos.js", "js/jardin-dessin.js", "js/app.js",

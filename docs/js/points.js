@@ -8,7 +8,7 @@
   const CATEGORIES = {
     organisation: { nom: "Organisation", aide: "Préparer sa semaine, anticiper, construire son planning, préparer ses affaires.", couleur: "#3D7CC9" },
     assiduite: { nom: "Assiduité", aide: "Travailler régulièrement, respecter ses rendez-vous, reprendre après une interruption.", couleur: "#1F6B57" },
-    discipline: { nom: "Discipline", aide: "Terminer ce qui était prévu, vérifier son travail, finir sa mission du jour.", couleur: "#B0832A" },
+    discipline: { nom: "Discipline", aide: "Commencer sans attendre de rappel, tenir ses engagements de la semaine, terminer ce qui était prévu, vérifier son travail.", couleur: "#B0832A" },
     perseverance: { nom: "Persévérance", aide: "Continuer malgré la difficulté, chercher une solution, faire un nouvel essai.", couleur: "#C4507A" },
   };
 
@@ -79,6 +79,7 @@
       if (resultat === "compris" && avant.origine === "essai") g("perseverance", 2, "Nouvel essai réussi", "reessai-" + avant.id);
       if (infos && infos.verifications >= (infos.nbVerifs || 99)) g("discipline", 1, "Travail vérifié", "verif-" + avant.id);
       if (infos && infos.sac) g("organisation", 1, "Affaires préparées", "sac-" + avant.id);
+      if (infos && infos.initiative) g("discipline", 2, "A commencé sans attendre de rappel", "initiative-" + auj);
       if (infos && infos.coach) g("perseverance", 2, "A commencé malgré l'envie de repousser", "coach-" + avant.id);
       if (infos && infos.devoirTermine) g("discipline", 3, "Devoir terminé à temps", "devoir-fini-" + avant.devoirId);
       const reste = etat.seances.some((s) => s.statut === "prevue" && s.date === auj);
@@ -87,6 +88,29 @@
       if (suite >= 3 && suite % 3 === 0) g("assiduite", 3, `${suite} jours de travail d'affilée`, "suite-" + auj);
     }
     // « Pas fait » : aucun point, et on n'en retire jamais.
+    return gains;
+  }
+
+  // ----- Tenir ses engagements -----
+  // Au rituel du vendredi, on garde la liste des séances prévues pour les 7 jours suivants.
+  // La semaine finie, si au moins 80 % ont été faites (même replacées), bonus de discipline. Jamais de pénalité sinon.
+  function engagementsDuRituel(etat, auj) {
+    const fin = O.ajouterJours(auj, 7);
+    return etat.seances.filter((s) => s.statut === "prevue" && O.ecart(auj, s.date) >= 0 && O.ecart(s.date, fin) > 0).map((s) => s.id);
+  }
+  function verifierEngagements(etat, auj) {
+    auj = auj || O.aujourdhui();
+    const gains = [];
+    for (const r of etat.rituels || []) {
+      if (!r.prevues || r.evalue || O.ecart(r.le, auj) < 7) continue;
+      r.evalue = true;
+      const l = r.prevues.map((id) => etat.seances.find((s) => s.id === id)).filter(Boolean);
+      if (l.length < 3) continue;
+      const faites = l.filter((s) => s.statut === "comprise" || s.statut === "essayee").length;
+      r.taux = Math.round(100 * faites / l.length);
+      if (faites / l.length >= 0.8 && gagner(etat, "discipline", 5, `Engagements de la semaine tenus (${r.taux} %)`, "engagement-" + r.le, auj))
+        gains.push({ cat: "discipline", nb: 5, motif: "Engagements tenus", taux: r.taux });
+    }
     return gains;
   }
 
@@ -118,6 +142,6 @@
 
   global.Points = {
     CATEGORIES, CATALOGUE_DEFAUT, CATS_RECOMPENSES, init, gagner, total, solde, disponible, enAttente, parCategorie,
-    joursDeSuite, apresSeance, demander, repondreDemande, reconnaissance,
+    joursDeSuite, apresSeance, engagementsDuRituel, verifierEngagements, demander, repondreDemande, reconnaissance,
   };
 })(typeof window !== "undefined" ? window : globalThis);
