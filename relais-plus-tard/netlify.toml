@@ -1,0 +1,4 @@
+# À utiliser seulement si vous passez un jour à l'aide intégrée (mode « relais », API payante à l'usage).
+[build]
+  publish = "."
+  functions = "netlify/functions"

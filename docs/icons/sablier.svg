@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <clipPath id="verre">
+      <path d="M180 124 C 184 192, 246 228, 249 256 C 246 284, 184 320, 180 390 L 332 390 C 328 320, 266 284, 263 256 C 266 228, 328 192, 332 124 Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#verre)">
+    <path fill="#1F6B57" d="M150 186 C 190 170, 214 196, 252 182 S 318 166, 362 174 L 362 262 L 150 262 Z"/>
+    <path fill="#1F6B57" d="M150 392 L 150 352 C 188 320, 222 312, 256 314 C 292 312, 326 322, 362 352 L 362 392 Z"/>
+  </g>
+  <rect x="252.5" y="254" width="7" height="64" rx="3" fill="#6FA898"/>
+  <path fill="none" stroke="#1F6B57" stroke-width="7" stroke-linejoin="round"
+        d="M180 124 C 184 192, 246 228, 249 256 C 246 284, 184 320, 180 390 M332 124 C 328 192, 266 228, 263 256 C 266 284, 328 320, 332 390"/>
+  <rect x="160" y="100" width="192" height="24" rx="12" fill="#F3EADA" stroke="#1F6B57" stroke-width="9"/>
+  <rect x="160" y="390" width="192" height="24" rx="12" fill="#F3EADA" stroke="#1F6B57" stroke-width="9"/>
+</svg>
